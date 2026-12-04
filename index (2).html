@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="uz" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MH TRADER — Live Grafik & Kirish</title>
+    <!-- Telegram Mini App SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        mtBg: '#0b0e14',
+                        mtPanel: '#131722',
+                        mtCard: '#181d2b',
+                        mtBorder: '#242b3d',
+                        mtGreen: '#00c853',
+                        mtRed: '#ff3b30',
+                        mtGold: '#ffd700',
+                        mtBlue: '#2979ff',
+                        mtText: '#e2e8f0',
+                        mtMuted: '#787b86'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background-color: #0b0e14;
+            color: #e2e8f0;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+        .pulse-dot {
+            animation: pulseAnim 1.8s infinite;
+        }
+        @keyframes pulseAnim {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 200, 83, 0.75); }
+            70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(0, 200, 83, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(0, 200, 83, 0); }
+        }
+        input, textarea { user-select: text; -webkit-user-select: text; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-mtBg font-sans h-screen w-screen overflow-hidden">
+
+    <!-- ========================================================= -->
+    <!-- 1. STRICT PASSWORD GATE SCREEN (CHART IS HIDDEN UNTIL AUTH) -->
+    <!-- ========================================================= -->
+    <div id="auth-gate" class="fixed inset-0 z-50 flex items-center justify-center bg-mtBg p-4 overflow-y-auto">
+        <div class="w-full max-w-sm bg-mtPanel border border-mtBorder rounded-2xl p-6 shadow-2xl">
+            <!-- Logo Header -->
+            <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-mtBlue/25 to-amber-500/20 border border-mtGold/40 flex items-center justify-center mb-3 shadow-lg">
+                    <svg class="w-7 h-7 text-mtGold" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight text-white">MH <span class="text-mtGold">TRADER</span></h1>
+                <p class="text-xs text-mtMuted mt-1">Yopiq savdo terminali. Kirish uchun shaxsiy parolni kiriting.</p>
+            </div>
+
+            <!-- Auto-verifying spinner -->
+            <div id="auth-checking" class="hidden py-6 text-center">
+                <div class="w-8 h-8 border-2 border-mtBlue border-t-transparent rounded-full animate-spin mx-auto mb-2.5"></div>
+                <p class="text-xs font-medium text-mtMuted">Qurilma va ruxsat tekshirilmoqda...</p>
+            </div>
+
+            <!-- Standard User Login Form -->
+            <form id="user-login-form" onsubmit="handleUserLogin(event)" class="space-y-3.5">
+                <div>
+                    <label class="block text-[11px] font-bold text-mtMuted uppercase tracking-wider mb-1">Ismingiz (ixtiyoriy)</label>
+                    <input type="text" id="login-name" placeholder="Masalan: Jasur" class="w-full bg-mtBg border border-mtBorder focus:border-mtBlue rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none transition">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-mtMuted uppercase tracking-wider mb-1">Maxsus Kirish Paroli</label>
+                    <input type="text" id="login-code" required autocomplete="off" placeholder="Masalan: MH-8492" class="w-full bg-mtBg border border-mtBorder focus:border-mtBlue rounded-xl px-3.5 py-3 text-sm font-mono font-bold tracking-wider text-white uppercase focus:outline-none transition">
+                </div>
+
+                <!-- Error Banner -->
+                <div id="login-error" class="hidden bg-mtRed/15 border border-mtRed/40 text-mtRed text-xs font-semibold px-3 py-2.5 rounded-xl leading-relaxed"></div>
+
+                <button type="submit" id="login-submit-btn" class="w-full py-3 rounded-xl bg-mtBlue hover:bg-blue-600 active:scale-[0.99] text-white font-extrabold text-sm tracking-wide transition shadow-lg shadow-mtBlue/25">
+                    GRAFIKGA KIRISH
+                </button>
+
+                <div class="pt-2 border-t border-mtBorder/60 flex items-center justify-between text-[11px] text-mtMuted">
+                    <span>1 parol = 1 ta qurilma</span>
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 2. MAIN TRADING TERMINAL (COMPLETELY HIDDEN UNTIL UNLOCKED) -->
+    <!-- ========================================================= -->
+    <div id="trading-terminal" class="hidden flex-col h-screen w-screen bg-mtBg">
+
+        <!-- TOP BAR -->
+        <header class="shrink-0 bg-mtPanel border-b border-mtBorder px-2.5 py-2 sm:px-4 z-30">
+            <div class="max-w-[1800px] mx-auto flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+
+                <!-- Brand + Pairs -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-1.5 pr-1">
+                        <span id="feed-dot" class="w-2 h-2 rounded-full bg-mtGreen pulse-dot"></span>
+                        <span class="font-extrabold text-sm tracking-tight text-white">MH <span class="text-mtGold">TRADER</span></span>
+                    </div>
+
+                    <div class="flex items-center bg-mtBg p-0.5 rounded-lg border border-mtBorder">
+                        <button onclick="switchPair('XAU/USD')" data-pair="XAU/USD" class="pair-btn px-2 py-1 rounded-md text-xs font-bold bg-mtCard text-white border border-mtGold/40 transition">XAU/USD</button>
+                        <button onclick="switchPair('AUD/USD')" data-pair="AUD/USD" class="pair-btn px-2 py-1 rounded-md text-xs font-semibold text-mtMuted hover:text-white transition">AUD/USD</button>
+                        <button onclick="switchPair('EUR/USD')" data-pair="EUR/USD" class="pair-btn px-2 py-1 rounded-md text-xs font-semibold text-mtMuted hover:text-white transition">EUR/USD</button>
+                        <button onclick="switchPair('GBP/USD')" data-pair="GBP/USD" class="pair-btn px-2 py-1 rounded-md text-xs font-semibold text-mtMuted hover:text-white transition">GBP/USD</button>
+                        <button onclick="switchPair('BTC/USD')" data-pair="BTC/USD" class="pair-btn px-2 py-1 rounded-md text-xs font-semibold text-mtMuted hover:text-white transition">BTC/USD</button>
+                    </div>
+                </div>
+
+                <!-- Timeframes -->
+                <div class="flex items-center bg-mtBg p-0.5 rounded-lg border border-mtBorder shrink-0">
+                    <button onclick="switchTimeframe('1min')" data-tf="1min" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition">1M</button>
+                    <button onclick="switchTimeframe('5min')" data-tf="5min" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-bold bg-mtBlue text-white transition">5M</button>
+                    <button onclick="switchTimeframe('15min')" data-tf="15min" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition">15M</button>
+                    <button onclick="switchTimeframe('30min')" data-tf="30min" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition">30M</button>
+                    <button onclick="switchTimeframe('1h')" data-tf="1h" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition">1H</button>
+                    <button onclick="switchTimeframe('4h')" data-tf="4h" class="tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition">4H</button>
+                </div>
+
+                <!-- Live Status & Admin Button -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <div id="live-status-pill" class="flex items-center gap-1.5 bg-mtBg px-2.5 py-1 rounded-lg border border-mtGreen/35 font-mono text-[11px]">
+                        <span class="w-1.5 h-1.5 rounded-full bg-mtGreen pulse-dot"></span>
+                        <span id="feed-label" class="font-bold text-mtGreen">LIVE BOZOR</span>
+                        <span id="top-live-price" class="font-extrabold text-white pl-1">-</span>
+                    </div>
+
+                    <div id="session-pill" style="display:none" class="items-center gap-1.5 bg-mtBg px-2.5 py-1 rounded-lg border border-mtGold/40 font-mono text-[11px]">
+                        <span>⏱</span>
+                        <span id="session-left" class="font-extrabold text-mtGold">-</span>
+                    </div>
+
+                    <button id="admin-panel-btn" onclick="openAdminModal()" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-extrabold transition items-center gap-1 shadow-md shadow-amber-500/20">
+                        <span>👑 ADMIN PANEL</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- FULL-SCREEN INTERACTIVE CANDLESTICK CHART -->
+        <main id="chart-container" class="relative flex-1 w-full h-full bg-mtBg overflow-hidden cursor-crosshair">
+            <canvas id="mt5Chart" class="w-full h-full"></canvas>
+
+            <!-- Minimal Floating HUD -->
+            <div class="absolute top-2.5 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+                <div class="bg-mtPanel/85 backdrop-blur-md border border-mtBorder/80 rounded-lg px-2.5 py-1 flex items-center gap-2 text-[11px] font-mono shadow-lg">
+                    <span id="hud-symbol" class="font-bold text-white">XAU/USD • 5M</span>
+                    <span class="text-mtMuted hidden sm:inline">O:<b id="hud-o" class="text-mtText font-normal">-</b></span>
+                    <span class="text-mtMuted hidden sm:inline">H:<b id="hud-h" class="text-mtGreen font-normal">-</b></span>
+                    <span class="text-mtMuted hidden sm:inline">L:<b id="hud-l" class="text-mtRed font-normal">-</b></span>
+                    <span class="text-mtMuted">C:<b id="hud-c" class="text-white">-</b></span>
+                </div>
+
+                <!-- Zoom & Recenter -->
+                <div class="pointer-events-auto flex items-center bg-mtPanel/85 backdrop-blur-md border border-mtBorder/80 rounded-lg overflow-hidden shadow-lg">
+                    <button onclick="zoomChart(1.2)" title="Yaqinlashtirish" class="px-2 py-1 text-xs font-mono font-bold text-mtText hover:bg-mtCard hover:text-white transition">+</button>
+                    <button onclick="zoomChart(0.8)" title="Uzoqlashtirish" class="px-2 py-1 text-xs font-mono font-bold text-mtText hover:bg-mtCard hover:text-white border-x border-mtBorder/60 transition">−</button>
+                    <button onclick="resetView()" title="Markazlash" class="px-2 py-1 text-[10px] font-mono font-semibold text-mtMuted hover:bg-mtCard hover:text-white transition">↺</button>
+                </div>
+            </div>
+        </main>
+
+        <!-- COMPACT BOTTOM STRIP: ONLY KIRISH, SL, TP1, TP2, TP3 -->
+        <footer class="shrink-0 bg-mtPanel border-t border-mtBorder px-2 py-2 sm:px-4 z-30">
+            <div class="max-w-[1600px] mx-auto grid grid-cols-5 gap-1.5 sm:gap-2.5">
+                <!-- KIRISH -->
+                <button onclick="copyPrice('val-entry', 'KIRISH')" class="bg-mtBg hover:bg-mtCard active:scale-[0.98] border border-mtBlue/60 rounded-xl px-1.5 py-1.5 text-center transition">
+                    <div id="lbl-entry" class="text-[9px] sm:text-[10px] font-extrabold text-mtBlue uppercase tracking-wider">▲ BAY KIRISH</div>
+                    <div id="val-entry" class="font-mono font-extrabold text-xs sm:text-sm text-white truncate">-</div>
+                </button>
+
+                <!-- SL -->
+                <button onclick="copyPrice('val-sl', 'SL')" class="bg-mtBg hover:bg-mtCard active:scale-[0.98] border border-mtRed/55 rounded-xl px-1.5 py-1.5 text-center transition">
+                    <div class="text-[9px] sm:text-[10px] font-extrabold text-mtRed uppercase tracking-wider">SL</div>
+                    <div id="val-sl" class="font-mono font-extrabold text-xs sm:text-sm text-mtRed truncate">-</div>
+                </button>
+
+                <!-- TP1 -->
+                <button onclick="copyPrice('val-tp1', 'TP1')" class="bg-mtBg hover:bg-mtCard active:scale-[0.98] border border-emerald-400/50 rounded-xl px-1.5 py-1.5 text-center transition">
+                    <div class="text-[9px] sm:text-[10px] font-extrabold text-emerald-400 uppercase tracking-wider">TP1</div>
+                    <div id="val-tp1" class="font-mono font-extrabold text-xs sm:text-sm text-emerald-400 truncate">-</div>
+                </button>
+
+                <!-- TP2 -->
+                <button onclick="copyPrice('val-tp2', 'TP2')" class="bg-mtBg hover:bg-mtCard active:scale-[0.98] border border-teal-400/50 rounded-xl px-1.5 py-1.5 text-center transition">
+                    <div class="text-[9px] sm:text-[10px] font-extrabold text-teal-400 uppercase tracking-wider">TP2</div>
+                    <div id="val-tp2" class="font-mono font-extrabold text-xs sm:text-sm text-teal-400 truncate">-</div>
+                </button>
+
+                <!-- TP3 -->
+                <button onclick="copyPrice('val-tp3', 'TP3')" class="bg-mtBg hover:bg-mtCard active:scale-[0.98] border border-mtGold/55 rounded-xl px-1.5 py-1.5 text-center transition">
+                    <div class="text-[9px] sm:text-[10px] font-extrabold text-mtGold uppercase tracking-wider">TP3</div>
+                    <div id="val-tp3" class="font-mono font-extrabold text-xs sm:text-sm text-mtGold truncate">-</div>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- 3. ADMIN PANEL MODAL (CREATE 1-USER PASSWORDS & MANAGE ALL) -->
+    <!-- ========================================================= -->
+    <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+        <div class="bg-mtPanel border border-mtBorder rounded-2xl w-full max-w-2xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <!-- Header -->
+            <div class="px-4 py-3.5 border-b border-mtBorder flex items-center justify-between bg-mtCard/60 shrink-0">
+                <div class="flex items-center gap-2">
+                    <span class="text-base">👑</span>
+                    <div>
+                        <h2 class="text-sm sm:text-base font-extrabold text-white">ADMIN PANEL — Parollar va foydalanuvchilar</h2>
+                        <p class="text-[11px] font-mono text-mtMuted">Muddat parol kiritilgan zahoti boshlanadi • 1 parol = 1 qurilma</p>
+                    </div>
+                </div>
+                <button onclick="closeAdminModal()" class="w-8 h-8 rounded-lg bg-mtBg hover:bg-mtCard text-mtMuted hover:text-white font-bold flex items-center justify-center transition">✕</button>
+            </div>
+
+            <div id="admin-body" class="flex-1 overflow-y-auto">
+                <!-- Yangi parol yaratish -->
+                <div class="p-4 border-b border-mtBorder bg-mtBg/50 space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div class="flex gap-1.5">
+                            <input type="text" id="new-code-input" placeholder="Parol (masalan: MH-7741)" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-3 py-2 text-xs font-mono font-bold text-white uppercase focus:outline-none">
+                            <button type="button" onclick="fillRandomCode()" title="Avtomatik parol yaratish" class="px-2.5 py-2 rounded-xl bg-mtCard hover:bg-mtBorder border border-mtBorder text-xs font-bold text-mtGold shrink-0">🎲</button>
+                        </div>
+                        <input type="text" id="new-code-note" placeholder="Mijoz ismi / izoh" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-3 py-2 text-xs text-white focus:outline-none">
+                    </div>
+
+                    <div>
+                        <div class="text-[11px] font-bold text-mtMuted mb-1.5">Parol muddati (foydalanuvchi parolni kiritgan zahoti hisoblanadi)</div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <label class="block">
+                                <span class="block text-[10px] text-mtMuted mb-0.5">Kun</span>
+                                <input type="number" inputmode="numeric" min="0" id="new-d" value="1" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none">
+                            </label>
+                            <label class="block">
+                                <span class="block text-[10px] text-mtMuted mb-0.5">Soat</span>
+                                <input type="number" inputmode="numeric" min="0" id="new-h" value="0" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none">
+                            </label>
+                            <label class="block">
+                                <span class="block text-[10px] text-mtMuted mb-0.5">Daqiqa</span>
+                                <input type="number" inputmode="numeric" min="0" id="new-m" value="0" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none">
+                            </label>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5 mt-2">
+                            <button type="button" onclick="setPreset(0,0,30)" class="px-2.5 py-1 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtText">30 daqiqa</button>
+                            <button type="button" onclick="setPreset(0,1,0)" class="px-2.5 py-1 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtText">1 soat</button>
+                            <button type="button" onclick="setPreset(1,0,0)" class="px-2.5 py-1 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtText">1 kun</button>
+                            <button type="button" onclick="setPreset(7,0,0)" class="px-2.5 py-1 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtText">7 kun</button>
+                            <button type="button" onclick="setPreset(30,0,0)" class="px-2.5 py-1 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtText">30 kun</button>
+                        </div>
+                    </div>
+
+                    <button onclick="createAccessCode()" class="w-full py-2.5 px-3 rounded-xl bg-mtGreen hover:bg-emerald-500 text-black font-extrabold text-xs transition shadow-md shadow-mtGreen/20">
+                        + PAROL YASASH
+                    </button>
+
+                    <!-- Yaratilgan parol natijasi -->
+                    <div id="new-result" class="hidden bg-mtGreen/10 border border-mtGreen/40 rounded-xl p-3">
+                        <div class="text-[11px] text-mtMuted">Yangi parol tayyor. Foydalanuvchiga shuni bering:</div>
+                        <div id="new-result-code" class="font-mono font-extrabold text-xl text-white tracking-wider mt-0.5">-</div>
+                        <div id="new-result-dur" class="text-[11px] text-mtGreen mt-0.5">-</div>
+                        <div class="flex gap-1.5 mt-2">
+                            <button onclick="copyCreated(false)" class="px-3 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtGold transition">📋 Parolni nusxalash</button>
+                            <button onclick="copyCreated(true)" class="px-3 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-cyan-400 transition">📨 Xabar matni</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Statistika -->
+                <div class="px-4 py-2 bg-mtPanel border-b border-mtBorder grid grid-cols-5 gap-1 text-center text-[11px] font-mono">
+                    <div>Jami<br><b id="stat-total" class="text-white">0</b></div>
+                    <div class="text-mtGreen">Onlayn<br><b id="stat-online">0</b></div>
+                    <div class="text-blue-400">Faol<br><b id="stat-active">0</b></div>
+                    <div class="text-mtGold">Bo'sh<br><b id="stat-free">0</b></div>
+                    <div class="text-mtRed">Tugagan<br><b id="stat-expired">0</b></div>
+                </div>
+
+                <!-- Hozir ichkaridagilar -->
+                <div id="online-strip" class="px-4 py-2 border-b border-mtBorder text-[11px] text-mtMuted">Hozir mini appda hech kim yo'q.</div>
+
+                <!-- Filtr -->
+                <div class="px-4 pt-3 flex flex-wrap gap-1.5">
+                    <button id="flt-all" onclick="setFilter('all')" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Hammasi</button>
+                    <button id="flt-online" onclick="setFilter('online')" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Onlayn</button>
+                    <button id="flt-active" onclick="setFilter('active')" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Faol</button>
+                    <button id="flt-free" onclick="setFilter('free')" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Bo'sh</button>
+                    <button id="flt-expired" onclick="setFilter('expired')" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold">Tugagan</button>
+                </div>
+
+                <!-- Parollar va foydalanuvchilar ro'yxati -->
+                <div id="codes-list" class="p-4 space-y-2.5">
+                    <div class="text-center text-xs text-mtMuted py-8">Yuklanmoqda...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Vaqt qo'shish oynasi -->
+    <div id="ext-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 p-4">
+        <div class="bg-mtPanel border border-mtBorder rounded-2xl w-full max-w-xs p-4 shadow-2xl">
+            <div class="text-sm font-extrabold text-white">Vaqt qo'shish</div>
+            <div id="ext-code" class="font-mono text-xs text-mtGold mt-0.5 mb-3">-</div>
+            <div class="grid grid-cols-3 gap-2">
+                <label class="block"><span class="block text-[10px] text-mtMuted mb-0.5">Kun</span>
+                    <input type="number" inputmode="numeric" min="0" id="ext-d" value="0" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none"></label>
+                <label class="block"><span class="block text-[10px] text-mtMuted mb-0.5">Soat</span>
+                    <input type="number" inputmode="numeric" min="0" id="ext-h" value="1" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none"></label>
+                <label class="block"><span class="block text-[10px] text-mtMuted mb-0.5">Daqiqa</span>
+                    <input type="number" inputmode="numeric" min="0" id="ext-m" value="0" class="w-full bg-mtBg border border-mtBorder focus:border-mtGold rounded-xl px-2 py-2 text-sm font-mono font-bold text-white text-center focus:outline-none"></label>
+            </div>
+            <div class="flex gap-2 mt-3">
+                <button onclick="confirmExtend()" class="flex-1 py-2 rounded-xl bg-mtGreen hover:bg-emerald-500 text-black font-extrabold text-xs">Qo'shish</button>
+                <button onclick="closeExtend()" class="px-4 py-2 rounded-xl bg-mtBg border border-mtBorder text-xs font-semibold text-mtMuted hover:text-white">Bekor</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-box" class="fixed top-14 right-3 z-50 flex flex-col gap-1.5 pointer-events-none"></div>
+
+    <!-- ========================================================= -->
+    <!-- 4. FIREBASE FIRESTORE + TWELVE DATA API + CHART ENGINE    -->
+    <!-- ========================================================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ------------------------------------------
+        // CONSTANTS & CREDENTIALS
+        // ------------------------------------------
+        const TWELVE_DATA_KEY = "5f0909c632ed4f6a880257a1a10d1f97";
+        const ADMIN_TG_ID = "8909500947";
+        // GitHub Pages'da ishlatish uchun: Firebase Console -> Project settings -> "SDK setup and configuration"
+        // dagi obyektni shu yerga qo'ying, masalan: { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }
+        const FIREBASE_CONFIG_MANUAL = null;
+
+        const PAIRS = {
+            "XAU/USD": { decimals: 2, base: 2655.00, vol: 1.5, pip: 0.10 },
+            "AUD/USD": { decimals: 5, base: 0.65400, vol: 0.00035, pip: 0.00010 },
+            "EUR/USD": { decimals: 5, base: 1.08450, vol: 0.00040, pip: 0.00010 },
+            "GBP/USD": { decimals: 5, base: 1.27100, vol: 0.00045, pip: 0.00010 },
+            "BTC/USD": { decimals: 2, base: 96400.00, vol: 180.0, pip: 1.00 }
+        };
+
+        const TF_MS = {
+            "1min": 60000,
+            "5min": 300000,
+            "15min": 900000,
+            "30min": 1800000,
+            "1h": 3600000,
+            "4h": 14400000
+        };
+
+        // ------------------------------------------
+        // DEVICE & TELEGRAM IDENTITY
+        // ------------------------------------------
+        function getDeviceId() {
+            let id = localStorage.getItem("mh_trader_device_id");
+            if (!id) {
+                id = "DEV-" + crypto.randomUUID().slice(0, 12).toUpperCase();
+                localStorage.setItem("mh_trader_device_id", id);
+            }
+            return id;
+        }
+
+        const DEVICE_ID = getDeviceId();
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.ready();
+            tg.expand();
+        }
+        function readTgUser() {
+            let u = tg?.initDataUnsafe?.user;
+            if (!u) {
+                try {
+                    const raw = tg?.initData || new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || "";
+                    const j = new URLSearchParams(raw).get("user");
+                    if (j) u = JSON.parse(j);
+                } catch (e) { /* o'qib bo'lmadi */ }
+            }
+            return u || null;
+        }
+        const tgUser = readTgUser();
+        const CURRENT_TG_ID = tgUser?.id ? String(tgUser.id) : null;
+        const CURRENT_TG_NAME = tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") + (tgUser.username ? ` (@${tgUser.username})` : "") : null;
+
+        // ------------------------------------------
+        // FIREBASE INITIALIZATION
+        // ------------------------------------------
+        const appId = typeof __app_id !== "undefined" ? __app_id : "mh-trader-live-v1";
+        let db = null;
+        let auth = null;
+        let firebaseReady = false;
+
+        async function initFirebase() {
+            try {
+                let firebaseConfig = FIREBASE_CONFIG_MANUAL;
+                if (!firebaseConfig && typeof __firebase_config !== "undefined") firebaseConfig = JSON.parse(__firebase_config);
+                if (!firebaseConfig) return false;
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                firebaseReady = true;
+                return true;
+            } catch (e) {
+                console.error("Firebase init error:", e);
+                return false;
+            }
+        }
+
+        function codesCollection() {
+            return collection(db, "artifacts", appId, "public", "data", "access_codes");
+        }
+
+        function codeDoc(codeId) {
+            return doc(db, "artifacts", appId, "public", "data", "access_codes", codeId);
+        }
+
+        // ------------------------------------------
+        // APPLICATION STATE
+        // ------------------------------------------
+        const state = {
+            authorized: false,
+            isAdmin: false,
+            activeCode: localStorage.getItem("mh_trader_active_code") || null,
+            pair: "XAU/USD",
+            timeframe: "5min",
+            candles: {},
+            setups: {},
+            isLiveApi: false,
+            visibleCount: 55,
+            panOffset: 0,
+            hoverIndex: -1,
+            isDragging: false,
+            dragStartX: 0,
+            dragStartOffset: 0,
+            pinchStartDist: 0,
+            pinchStartCount: 55,
+            unsubSession: null,
+            unsubAdmin: null,
+            liveTimer: null,
+            hbTimer: null,
+            expTimer: null,
+            adminTimer: null,
+            expiresAt: null,
+            expiring: false,
+            codes: [],
+            filter: "all",
+            marked: new Set(),
+            extendCode: null,
+            lastCreated: null
+        };
+
+        // ------------------------------------------
+        // ACCESS CONTROL & STRICT PASSWORD GATE
+        // ------------------------------------------
+        function showError(elId, msg) {
+            const el = document.getElementById(elId);
+            el.textContent = msg;
+            el.classList.remove("hidden");
+        }
+
+        // ------------------------------------------
+        // SERVER VAQTI (telefon soati o'zgartirilsa ham muddat to'g'ri hisoblanadi)
+        // ------------------------------------------
+        let serverOffset = 0;
+        async function syncServerTime() {
+            try {
+                const t0 = Date.now();
+                const res = await fetch(location.pathname + "?_t=" + t0, { method: "HEAD", cache: "no-store" });
+                const h = res.headers.get("Date");
+                if (h) {
+                    const t1 = Date.now();
+                    serverOffset = new Date(h).getTime() - Math.round((t0 + t1) / 2);
+                }
+            } catch (e) { /* offlayn yoki blob: qurilma soatidan foydalanamiz */ }
+        }
+        function nowMs() { return Date.now() + serverOffset; }
+
+        // ------------------------------------------
+        // VAQT YORDAMCHILARI
+        // ------------------------------------------
+        const p2 = n => String(n).padStart(2, "0");
+        function splitDur(ms) {
+            const s = Math.floor(Math.max(0, ms) / 1000);
+            return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+        }
+        function fmtLeft(ms) { const t = splitDur(ms); return `${t.d} kun ${p2(t.h)} soat ${p2(t.m)} daq ${p2(t.s)} son`; }
+        function fmtLeftShort(ms) { const t = splitDur(ms); return (t.d ? t.d + "k " : "") + `${p2(t.h)}:${p2(t.m)}:${p2(t.s)}`; }
+        function fmtPlan(ms) {
+            const t = splitDur(ms); const parts = [];
+            if (t.d) parts.push(t.d + " kun");
+            if (t.h) parts.push(t.h + " soat");
+            if (t.m) parts.push(t.m + " daqiqa");
+            return parts.join(" ") || "0";
+        }
+        function fmtDT(ts) {
+            return ts ? new Date(ts).toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-";
+        }
+        function fmtAgo(ts) {
+            if (!ts) return "-";
+            const diff = nowMs() - ts;
+            if (diff < 60000) return "hozir";
+            if (diff < 3600000) return Math.floor(diff / 60000) + " daq oldin";
+            if (diff < 86400000) return Math.floor(diff / 3600000) + " soat oldin";
+            return fmtDT(ts);
+        }
+        function readDuration(prefix) {
+            const v = k => Math.max(0, parseInt(document.getElementById(`${prefix}-${k}`).value, 10) || 0);
+            return ((v("d") * 24 + v("h")) * 60 + v("m")) * 60000;
+        }
+        function isExpired(item) {
+            return Boolean(item.expired) || Boolean(item.expiresAt && nowMs() >= item.expiresAt);
+        }
+        function codeStatus(it) {
+            if (isExpired(it)) return "expired";
+            if (it.active === false) return "blocked";
+            if (it.boundDeviceId) return (it.lastSeen && nowMs() - it.lastSeen < 75000) ? "online" : "active";
+            return "free";
+        }
+        const EXPIRED_MSG = "⏱ Muddatingiz tugadi. Bu parol endi ishlamaydi. Davom etish uchun admindan yangi parol oling.";
+
+        // ------------------------------------------
+        // KIRISH / CHIQISH
+        // ------------------------------------------
+        function unlockTerminal(isAdminMode) {
+            state.authorized = true;
+            state.isAdmin = isAdminMode;
+            state.expiring = false;
+
+            document.getElementById("auth-gate").classList.add("hidden");
+            const term = document.getElementById("trading-terminal");
+            term.classList.remove("hidden");
+            term.classList.add("flex");
+
+            if (isAdminMode) {
+                const adminBtn = document.getElementById("admin-panel-btn");
+                adminBtn.classList.remove("hidden");
+                adminBtn.classList.add("flex");
+                subscribeAdminCodes();
+                startAdminTimers();
+            } else {
+                startSessionTimers();
+            }
+
+            startTradingEngine();
+        }
+
+        function lockTerminalWithReason(reasonMsg) {
+            state.authorized = false;
+            state.activeCode = null;
+            state.expiresAt = null;
+            localStorage.removeItem("mh_trader_active_code");
+            if (state.liveTimer) clearInterval(state.liveTimer);
+            if (state.unsubSession) { state.unsubSession(); state.unsubSession = null; }
+            stopSessionTimers();
+
+            const term = document.getElementById("trading-terminal");
+            term.classList.add("hidden");
+            term.classList.remove("flex");
+
+            document.getElementById("auth-gate").classList.remove("hidden");
+            document.getElementById("auth-checking").classList.add("hidden");
+            document.getElementById("user-login-form").classList.remove("hidden");
+            document.getElementById("login-code").value = "";
+            if (reasonMsg) showError("login-error", reasonMsg);
+        }
+
+        // --- foydalanuvchi seansi: yurak urishi + muddat nazorati ---
+        function startSessionTimers() {
+            stopSessionTimers();
+            sendHeartbeat();
+            state.hbTimer = setInterval(sendHeartbeat, 30000);
+            state.expTimer = setInterval(checkSessionExpiry, 1000);
+            checkSessionExpiry();
+        }
+
+        function stopSessionTimers() {
+            if (state.hbTimer) { clearInterval(state.hbTimer); state.hbTimer = null; }
+            if (state.expTimer) { clearInterval(state.expTimer); state.expTimer = null; }
+            const pill = document.getElementById("session-pill");
+            if (pill) pill.style.display = "none";
+        }
+
+        async function sendHeartbeat() {
+            if (!firebaseReady || state.isAdmin || !state.activeCode) return;
+            try { await updateDoc(codeDoc(state.activeCode), { lastSeen: nowMs() }); } catch (e) { /* tarmoq */ }
+        }
+
+        function checkSessionExpiry() {
+            if (!state.authorized || state.isAdmin) return;
+            const pill = document.getElementById("session-pill");
+            const label = document.getElementById("session-left");
+            const exp = state.expiresAt;
+            if (!exp) { pill.style.display = "none"; return; }   // cheksiz parol
+            const left = exp - nowMs();
+            pill.style.display = "flex";
+            label.textContent = fmtLeftShort(left);
+            label.className = "font-extrabold " + (left < 60000 ? "text-mtRed" : left < 300000 ? "text-amber-400" : "text-mtGold");
+            if (left <= 0) expireSession();
+        }
+
+        async function expireSession() {
+            if (state.expiring) return;
+            state.expiring = true;
+            const code = state.activeCode;
+            try {
+                if (code && firebaseReady) await updateDoc(codeDoc(code), { expired: true, active: false, lastSeen: nowMs() });
+            } catch (e) { console.error(e); }
+            lockTerminalWithReason(EXPIRED_MSG);
+        }
+
+        function watchUserSession(codeStr) {
+            if (!firebaseReady || state.isAdmin) return;
+            if (state.unsubSession) state.unsubSession();
+
+            state.unsubSession = onSnapshot(codeDoc(codeStr), (snap) => {
+                if (!snap.exists()) {
+                    lockTerminalWithReason("Sizning parolingiz Admin tomonidan o'chirildi.");
+                    return;
+                }
+                const data = snap.data();
+                if (isExpired(data)) {
+                    lockTerminalWithReason(EXPIRED_MSG);
+                    return;
+                }
+                if (data.active === false) {
+                    lockTerminalWithReason("Parolingiz bloklangan! Admin bilan bog'laning.");
+                    return;
+                }
+                if (data.boundDeviceId && data.boundDeviceId !== DEVICE_ID) {
+                    lockTerminalWithReason("Bu parol boshqa qurilmaga o'tkazilgan!");
+                    return;
+                }
+                state.expiresAt = data.expiresAt || null;   // admin vaqt qo'shsa, shu yerda yangilanadi
+                checkSessionExpiry();
+            }, (err) => {
+                console.error("Session watch error:", err);
+            });
+        }
+
+        async function checkInitialAccess() {
+            await syncServerTime();
+
+            // 1. Admin faqat Telegram ID orqali taniladi (parol so'ralmaydi)
+            if (CURRENT_TG_ID === ADMIN_TG_ID) {
+                await initFirebase();
+                unlockTerminal(true);
+                showToast("Xush kelibsiz, Admin (8909500947)!", "buy");
+                return;
+            }
+
+            // 2. Shu qurilmaga bog'langan parol bormi
+            if (state.activeCode) {
+                document.getElementById("user-login-form").classList.add("hidden");
+                document.getElementById("auth-checking").classList.remove("hidden");
+
+                let reason = "";
+                const ok = await initFirebase();
+                if (ok) {
+                    try {
+                        const snap = await getDoc(codeDoc(state.activeCode));
+                        if (snap.exists()) {
+                            const data = snap.data();
+                            if (isExpired(data)) {
+                                reason = EXPIRED_MSG;
+                            } else if (data.active !== false && data.boundDeviceId === DEVICE_ID) {
+                                state.expiresAt = data.expiresAt || null;
+                                watchUserSession(state.activeCode);
+                                unlockTerminal(false);
+                                return;
+                            }
+                        }
+                    } catch (e) {
+                        console.error(e);
+                    }
+                }
+                lockTerminalWithReason(reason);
+            } else {
+                initFirebase();
+            }
+        }
+
+        window.handleUserLogin = async function (e) {
+            e.preventDefault();
+            const errBox = document.getElementById("login-error");
+            errBox.classList.add("hidden");
+
+            const rawCode = document.getElementById("login-code").value.trim().toUpperCase();
+            const customName = document.getElementById("login-name").value.trim();
+
+            if (!rawCode) {
+                showError("login-error", "Iltimos, parolni kiriting!");
+                return;
+            }
+
+            const btn = document.getElementById("login-submit-btn");
+            btn.disabled = true;
+            btn.textContent = "TEKSHIRILMOQDA...";
+
+            try {
+                if (!firebaseReady) {
+                    await initFirebase();
+                }
+                if (!firebaseReady) {
+                    showError("login-error", "Server bilan aloqa yo'q. Internetni tekshiring.");
+                    return;
+                }
+
+                const ref = codeDoc(rawCode);
+                const snap = await getDoc(ref);
+
+                if (!snap.exists()) {
+                    showError("login-error", "Noto'g'ri parol yoki muddati tugagan! Admin bilan bog'laning.");
+                    return;
+                }
+
+                const data = snap.data();
+
+                // Muddati tugagan parol qayta ishlamaydi
+                if (isExpired(data)) {
+                    showError("login-error", "Bu parolning muddati tugagan va qayta ishlatib bo'lmaydi. Admindan yangi parol oling.");
+                    return;
+                }
+
+                if (data.active === false) {
+                    showError("login-error", "Noto'g'ri parol yoki muddati tugagan! Admin bilan bog'laning.");
+                    return;
+                }
+
+                // 1 PAROL = 1 QURILMA
+                if (data.boundDeviceId && data.boundDeviceId !== DEVICE_ID) {
+                    showError("login-error", "Bu parol allaqachon boshqa foydalanuvchi (1 ta qurilma) tomonidan band qilingan!");
+                    return;
+                }
+
+                const displayName = CURRENT_TG_NAME || customName || data.note || "Foydalanuvchi";
+                let expiresAt = data.expiresAt || null;
+
+                // Birinchi kirishda qurilmaga bog'laymiz va muddatni shu zahoti boshlaymiz
+                if (!data.boundDeviceId) {
+                    const now = nowMs();
+                    const upd = {
+                        boundDeviceId: DEVICE_ID,
+                        usedByName: displayName,
+                        telegramId: CURRENT_TG_ID || "Brauzer",
+                        usedAt: now,
+                        lastSeen: now
+                    };
+                    if (data.durationMs && !data.expiresAt) {
+                        expiresAt = now + data.durationMs;
+                        upd.expiresAt = expiresAt;
+                    }
+                    await updateDoc(ref, upd);
+                }
+
+                state.activeCode = rawCode;
+                state.expiresAt = expiresAt;
+                localStorage.setItem("mh_trader_active_code", rawCode);
+                watchUserSession(rawCode);
+                unlockTerminal(false);
+                showToast("Muvaffaqiyatli kirdingiz!", "buy");
+            } catch (err) {
+                console.error(err);
+                showError("login-error", "Tekshirishda xatolik yuz berdi. Qayta urinib ko'ring.");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "GRAFIKGA KIRISH";
+            }
+        };
+
+        // ------------------------------------------
+        // ADMIN PANEL
+        // ------------------------------------------
+        window.openAdminModal = function () {
+            if (!state.isAdmin) return;
+            fillRandomCode();
+            document.getElementById("new-result").classList.add("hidden");
+            const m = document.getElementById("admin-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+            renderAdminList();
+        };
+
+        window.closeAdminModal = function () {
+            const m = document.getElementById("admin-modal");
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+        };
+
+        window.fillRandomCode = function () {
+            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            let rnd = "MH-";
+            for (let i = 0; i < 5; i++) {
+                rnd += chars[Math.floor(Math.random() * chars.length)];
+            }
+            document.getElementById("new-code-input").value = rnd;
+        };
+
+        window.setPreset = function (d, h, m) {
+            document.getElementById("new-d").value = d;
+            document.getElementById("new-h").value = h;
+            document.getElementById("new-m").value = m;
+        };
+
+        window.createAccessCode = async function () {
+            if (!state.isAdmin || !firebaseReady) {
+                showToast("Server bilan aloqa yo'q!", "sell");
+                return;
+            }
+            const codeInput = document.getElementById("new-code-input");
+            const noteInput = document.getElementById("new-code-note");
+            const code = codeInput.value.trim().toUpperCase().replace(/[^A-Z0-9-_]/g, "");
+            const note = noteInput.value.trim();
+            const durationMs = readDuration("new");
+
+            if (!code) {
+                showToast("Parol nomini kiriting!", "sell");
+                return;
+            }
+            if (durationMs < 60000) {
+                showToast("Muddatni kiriting (kamida 1 daqiqa)!", "sell");
+                return;
+            }
+
+            try {
+                const exists = await getDoc(codeDoc(code));
+                if (exists.exists()) {
+                    showToast("Bu parol allaqachon mavjud! Boshqasini tanlang.", "sell");
+                    fillRandomCode();
+                    return;
+                }
+                await setDoc(codeDoc(code), {
+                    code,
+                    note: note || "Mijoz",
+                    active: true,
+                    boundDeviceId: null,
+                    usedByName: null,
+                    telegramId: null,
+                    createdAt: nowMs(),
+                    usedAt: null,
+                    lastSeen: null,
+                    durationMs,
+                    expiresAt: null,
+                    expired: false
+                });
+                state.lastCreated = { code, durationMs };
+                document.getElementById("new-result-code").textContent = code;
+                document.getElementById("new-result-dur").textContent = `Muddat: ${fmtPlan(durationMs)} — foydalanuvchi parolni kiritgan zahoti boshlanadi`;
+                document.getElementById("new-result").classList.remove("hidden");
+                noteInput.value = "";
+                fillRandomCode();
+                copyText(code);
+                showToast(`Parol yaratildi va nusxalandi: ${code}`, "buy");
+            } catch (e) {
+                console.error(e);
+                showToast("Parol yaratishda xatolik!", "sell");
+            }
+        };
+
+        window.copyCreated = function (asMessage) {
+            const c = state.lastCreated;
+            if (!c) return;
+            if (asMessage) {
+                copyText(`MH TRADER kirish paroli: ${c.code}\nMuddat: ${fmtPlan(c.durationMs)} (parolni kiritganingizdan boshlab hisoblanadi).\nMini appni oching, parolni kiriting va grafik ochiladi.`);
+                showToast("Xabar matni nusxalandi!", "info");
+            } else {
+                copyText(c.code);
+                showToast(`Nusxalandi: ${c.code}`, "info");
+            }
+        };
+
+        window.resetCodeDevice = async function (code) {
+            if (!state.isAdmin || !firebaseReady) return;
+            try {
+                await updateDoc(codeDoc(code), {
+                    boundDeviceId: null,
+                    usedByName: null,
+                    telegramId: null,
+                    usedAt: null,
+                    lastSeen: null
+                });
+                showToast(`${code} qurilma qulfidan ochildi!`, "info");
+            } catch (e) {
+                console.error(e);
+            }
+        };
+
+        window.toggleCodeBlock = async function (code, currentActive) {
+            if (!state.isAdmin || !firebaseReady) return;
+            try {
+                await updateDoc(codeDoc(code), { active: !currentActive });
+                showToast(!currentActive ? `${code} faollashtirildi` : `${code} bloklandi`, "info");
+            } catch (e) {
+                console.error(e);
+            }
+        };
+
+        window.deleteAccessCode = async function (code) {
+            if (!state.isAdmin || !firebaseReady) return;
+            try {
+                await deleteDoc(codeDoc(code));
+                showToast(`${code} o'chirildi`, "sell");
+            } catch (e) {
+                console.error(e);
+            }
+        };
+
+        // --- vaqt qo'shish ---
+        window.openExtend = function (code) {
+            state.extendCode = code;
+            document.getElementById("ext-code").textContent = code;
+            document.getElementById("ext-d").value = 0;
+            document.getElementById("ext-h").value = 1;
+            document.getElementById("ext-m").value = 0;
+            const m = document.getElementById("ext-modal");
+            m.classList.remove("hidden");
+            m.classList.add("flex");
+        };
+
+        window.closeExtend = function () {
+            const m = document.getElementById("ext-modal");
+            m.classList.add("hidden");
+            m.classList.remove("flex");
+            state.extendCode = null;
+        };
+
+        window.confirmExtend = async function () {
+            if (!state.isAdmin || !firebaseReady || !state.extendCode) return;
+            const addMs = readDuration("ext");
+            if (addMs < 60000) {
+                showToast("Qo'shiladigan vaqtni kiriting!", "sell");
+                return;
+            }
+            const code = state.extendCode;
+            try {
+                const snap = await getDoc(codeDoc(code));
+                if (!snap.exists()) return;
+                const it = snap.data();
+                const now = nowMs();
+                const upd = { durationMs: (it.durationMs || 0) + addMs };
+                if (it.expiresAt) {
+                    const wasExpired = isExpired(it);
+                    upd.expiresAt = (wasExpired ? now : Math.max(now, it.expiresAt)) + addMs;
+                    if (wasExpired) { upd.expired = false; upd.active = true; }
+                }
+                await updateDoc(codeDoc(code), upd);
+                state.marked.delete(code);
+                showToast(`${code}: +${fmtPlan(addMs)} qo'shildi`, "buy");
+                closeExtend();
+            } catch (e) {
+                console.error(e);
+                showToast("Vaqt qo'shishda xatolik!", "sell");
+            }
+        };
+
+        // --- filtr va ro'yxat ---
+        window.setFilter = function (f) {
+            state.filter = f;
+            renderAdminList();
+        };
+
+        function subscribeAdminCodes() {
+            if (!firebaseReady) return;
+            if (state.unsubAdmin) state.unsubAdmin();
+
+            state.unsubAdmin = onSnapshot(codesCollection(), (snapshot) => {
+                const items = [];
+                snapshot.forEach(docSnap => items.push(docSnap.data()));
+                items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                state.codes = items;
+                renderAdminList();
+                markExpiredCodes();
+            }, (err) => {
+                console.error("Admin snapshot error:", err);
+            });
+        }
+
+        function startAdminTimers() {
+            if (state.adminTimer) clearInterval(state.adminTimer);
+            let n = 0;
+            state.adminTimer = setInterval(() => {
+                n++;
+                const now = nowMs();
+                document.querySelectorAll("[data-left]").forEach(el => {
+                    const left = Number(el.dataset.left) - now;
+                    el.textContent = left > 0 ? fmtLeft(left) : "Tugadi";
+                });
+                if (n % 10 === 0) {
+                    renderAdminList();
+                    markExpiredCodes();
+                }
+            }, 1000);
+        }
+
+        // muddati o'tgan parollarni bazada ham "tugagan" deb belgilaymiz
+        function markExpiredCodes() {
+            if (!firebaseReady) return;
+            const now = nowMs();
+            state.codes.forEach(it => {
+                if (it.expiresAt && now >= it.expiresAt && !it.expired && !state.marked.has(it.code)) {
+                    state.marked.add(it.code);
+                    updateDoc(codeDoc(it.code), { expired: true, active: false }).catch(() => state.marked.delete(it.code));
+                }
+            });
+        }
+
+        function badge(status) {
+            const map = {
+                free: ["BO'SH", "bg-mtGold/15 text-mtGold border-mtGold/30"],
+                active: ["FAOL", "bg-mtBlue/20 text-blue-400 border-mtBlue/40"],
+                online: ["● ONLAYN", "bg-mtGreen/15 text-mtGreen border-mtGreen/40"],
+                expired: ["TUGAGAN", "bg-mtRed/15 text-mtRed border-mtRed/30"],
+                blocked: ["BLOKLANGAN", "bg-mtRed/15 text-mtRed border-mtRed/30"]
+            };
+            const [txt, cls] = map[status];
+            return `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${cls}">${txt}</span>`;
+        }
+
+        function renderAdminList() {
+            const listEl = document.getElementById("codes-list");
+            if (!listEl) return;
+            const body = document.getElementById("admin-body");
+            const keepScroll = body ? body.scrollTop : 0;
+
+            const items = state.codes.map(it => ({ it, s: codeStatus(it) }));
+            const cnt = { free: 0, online: 0, active: 0, expired: 0, blocked: 0 };
+            items.forEach(x => cnt[x.s]++);
+
+            document.getElementById("stat-total").textContent = items.length;
+            document.getElementById("stat-online").textContent = cnt.online;
+            document.getElementById("stat-active").textContent = cnt.online + cnt.active;
+            document.getElementById("stat-free").textContent = cnt.free;
+            document.getElementById("stat-expired").textContent = cnt.expired;
+
+            const online = items.filter(x => x.s === "online");
+            document.getElementById("online-strip").innerHTML = online.length
+                ? `<span class="text-mtGreen font-bold">● Hozir mini appda (${online.length}):</span> ` +
+                  online.map(x => escapeHtml(x.it.usedByName || x.it.note || x.it.code)).join(", ")
+                : "Hozir mini appda hech kim yo'q.";
+
+            ["all", "online", "active", "free", "expired"].forEach(f => {
+                const b = document.getElementById("flt-" + f);
+                if (b) b.className = "px-2.5 py-1 rounded-lg border text-[11px] font-bold " +
+                    (state.filter === f ? "bg-mtGold text-black border-mtGold" : "bg-mtCard text-mtText border-mtBorder");
+            });
+
+            let shown = items;
+            if (state.filter === "active") shown = items.filter(x => x.s === "active" || x.s === "online");
+            else if (state.filter !== "all") shown = items.filter(x => x.s === state.filter);
+
+            if (shown.length === 0) {
+                listEl.innerHTML = `<div class="text-center text-xs text-mtMuted py-8">${items.length ? "Bu bo'limda hech narsa yo'q." : "Hozircha parollar yo'q. Yuqoridan yangi parol yasang."}</div>`;
+                return;
+            }
+
+            const now = nowMs();
+            listEl.innerHTML = shown.map(({ it, s }) => {
+                const code = escapeHtml(it.code);
+                const isBound = Boolean(it.boundDeviceId);
+
+                let timeLine;
+                if (it.expiresAt && s === "expired") {
+                    timeLine = `<div class="text-[11px] text-mtRed mt-1">⏱ Muddat tugagan: ${fmtDT(it.expiresAt)} • Berilgan: ${fmtPlan(it.durationMs || 0)}</div>`;
+                } else if (it.expiresAt) {
+                    timeLine = `<div class="text-[11px] mt-1">⏳ Qoldi: <b data-left="${it.expiresAt}" class="font-mono text-mtGold">${fmtLeft(it.expiresAt - now)}</b>
+                                <span class="text-mtMuted">• Tugash: ${fmtDT(it.expiresAt)}</span></div>`;
+                } else if (it.durationMs) {
+                    timeLine = `<div class="text-[11px] text-mtMuted mt-1">⏳ Muddat: <b class="text-mtText">${fmtPlan(it.durationMs)}</b> (kirgandan boshlanadi)</div>`;
+                } else {
+                    timeLine = `<div class="text-[11px] text-mtMuted mt-1">⏳ Muddat: cheksiz (eski parol)</div>`;
+                }
+
+                const userLine = isBound
+                    ? `<div class="text-[11px] text-mtText mt-1">👤 <b>${escapeHtml(it.usedByName || "Noma'lum")}</b> • TG: <span class="font-mono text-mtMuted">${escapeHtml(it.telegramId || "-")}</span></div>
+                       <div class="text-[10px] text-mtMuted mt-0.5">Kirgan: ${fmtDT(it.usedAt)} • Oxirgi faollik: ${fmtAgo(it.lastSeen)}</div>`
+                    : `<div class="text-[11px] text-mtMuted mt-1">Izoh: ${escapeHtml(it.note || "-")} • Hali ishlatilmagan</div>`;
+
+                const isBlocked = it.active === false;
+                return `
+                    <div class="bg-mtBg border border-mtBorder rounded-xl p-3">
+                        <div class="flex items-center flex-wrap gap-2">
+                            <span class="font-mono font-extrabold text-sm text-white tracking-wider">${code}</span>
+                            ${badge(s)}
+                        </div>
+                        ${userLine}
+                        ${timeLine}
+                        <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+                            <button onclick="window.copyAdminCode('${code}')" class="px-2.5 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtGold transition">📋 Nusxa</button>
+                            <button onclick="window.openExtend('${code}')" class="px-2.5 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-mtGreen transition">➕ Vaqt</button>
+                            ${isBound ? `<button onclick="window.resetCodeDevice('${code}')" class="px-2.5 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold text-cyan-400 transition">↺ Qurilma</button>` : ""}
+                            ${s !== "expired" ? `<button onclick="window.toggleCodeBlock('${code}', ${!isBlocked})" class="px-2.5 py-1.5 rounded-lg bg-mtCard hover:bg-mtBorder border border-mtBorder text-[11px] font-bold ${isBlocked ? "text-mtGreen" : "text-amber-400"} transition">${isBlocked ? "✅ Ochish" : "⛔ Bloklash"}</button>` : ""}
+                            <button onclick="window.deleteAccessCode('${code}')" class="px-2.5 py-1.5 rounded-lg bg-mtRed/15 hover:bg-mtRed/25 border border-mtRed/30 text-[11px] font-bold text-mtRed transition">🗑</button>
+                        </div>
+                    </div>`;
+            }).join("");
+
+            if (body) body.scrollTop = keepScroll;
+        }
+
+        window.copyAdminCode = function (code) {
+            copyText(code);
+            showToast(`Nusxalandi: ${code}`, "info");
+        };
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+        }
+
+        // ------------------------------------------
+        // TWELVE DATA REAL MARKET API & TECHNICAL ANALYSIS
+        // ------------------------------------------
+        function getCacheKey(pair = state.pair, tf = state.timeframe) {
+            return `${pair}_${tf}`;
+        }
+
+        function generateFallbackCandles(pair, tf) {
+            const cfg = PAIRS[pair];
+            const stepMs = TF_MS[tf] || 300000;
+            const list = [];
+            let p = cfg.base;
+            let now = Date.now();
+            for (let i = 119; i >= 0; i--) {
+                const open = p;
+                const close = open + (Math.random() - 0.49) * cfg.vol;
+                const high = Math.max(open, close) + Math.random() * cfg.vol * 0.5;
+                const low = Math.min(open, close) - Math.random() * cfg.vol * 0.5;
+                list.push({ time: now - i * stepMs, open, high, low, close, isEntryAnchor: false });
+                p = close;
+            }
+            return list;
+        }
+
+        async function fetchTwelveDataCandles(pair = state.pair, tf = state.timeframe) {
+            const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(pair)}&interval=${encodeURIComponent(tf)}&outputsize=120&apikey=${TWELVE_DATA_KEY}`;
+            try {
+                const res = await fetch(url);
+                const json = await res.json();
+                if (json && Array.isArray(json.values) && json.values.length > 20) {
+                    const candles = json.values.slice().reverse().map(row => ({
+                        time: new Date(row.datetime.replace(" ", "T")).getTime() || Date.now(),
+                        open: parseFloat(row.open),
+                        high: parseFloat(row.high),
+                        low: parseFloat(row.low),
+                        close: parseFloat(row.close),
+                        isEntryAnchor: false
+                    }));
+                    const key = getCacheKey(pair, tf);
+                    state.candles[key] = candles;
+                    state.isLiveApi = true;
+                    updateLiveFeedStatus(true);
+                    computeStrategyLevels(pair, tf);
+                    renderChart();
+                    return true;
+                } else {
+                    updateLiveFeedStatus(false);
+                }
+            } catch (err) {
+                console.warn("Twelve Data fetch warning:", err);
+                updateLiveFeedStatus(false);
+            }
+            return false;
+        }
+
+        async function fetchTwelveDataSpotPrice() {
+            if (!state.authorized) return;
+            const url = `https://api.twelvedata.com/price?symbol=${encodeURIComponent(state.pair)}&apikey=${TWELVE_DATA_KEY}`;
+            try {
+                const res = await fetch(url);
+                const json = await res.json();
+                if (json && json.price) {
+                    const liveP = parseFloat(json.price);
+                    const key = getCacheKey();
+                    const list = state.candles[key];
+                    if (list && list.length > 0 && !isNaN(liveP)) {
+                        const last = list[list.length - 1];
+                        last.close = liveP;
+                        if (liveP > last.high) last.high = liveP;
+                        if (liveP < last.low) last.low = liveP;
+                        state.isLiveApi = true;
+                        updateLiveFeedStatus(true);
+                        renderChart();
+                    }
+                }
+            } catch (e) {
+                // Silent retry on next tick
+            }
+        }
+
+        function updateLiveFeedStatus(isReal) {
+            const lbl = document.getElementById("feed-label");
+            const pill = document.getElementById("live-status-pill");
+            if (isReal) {
+                lbl.textContent = "LIVE BOZOR";
+                lbl.className = "font-bold text-mtGreen";
+                pill.className = "flex items-center gap-1.5 bg-mtBg px-2.5 py-1 rounded-lg border border-mtGreen/40 font-mono text-[11px]";
+            } else {
+                lbl.textContent = "API KUTISH";
+                lbl.className = "font-bold text-amber-400";
+                pill.className = "flex items-center gap-1.5 bg-mtBg px-2.5 py-1 rounded-lg border border-amber-400/40 font-mono text-[11px]";
+            }
+        }
+
+        // Multi-strategy indicators (EMA 20/50, RSI 14, MACD, Bollinger Bands, ATR 14)
+        function calcEMA(arr, period) {
+            const k = 2 / (period + 1);
+            const res = [arr[0]];
+            for (let i = 1; i < arr.length; i++) {
+                res.push(arr[i] * k + res[i - 1] * (1 - k));
+            }
+            return res;
+        }
+
+        function calcRSI(arr, period = 14) {
+            if (arr.length <= period) return 50;
+            let gains = 0, losses = 0;
+            for (let i = arr.length - period; i < arr.length; i++) {
+                const diff = arr[i] - arr[i - 1];
+                if (diff >= 0) gains += diff;
+                else losses -= diff;
+            }
+            if (losses === 0) return 100;
+            return 100 - 100 / (1 + (gains / period) / (losses / period));
+        }
+
+        function calcATR(candles, period = 14) {
+            let sum = 0, cnt = 0;
+            for (let i = Math.max(1, candles.length - period); i < candles.length; i++) {
+                const c = candles[i];
+                const pc = candles[i - 1].close;
+                sum += Math.max(c.high - c.low, Math.abs(c.high - pc), Math.abs(c.low - pc));
+                cnt++;
+            }
+            return cnt > 0 ? sum / cnt : 0.001;
+        }
+
+        function computeStrategyLevels(pair = state.pair, tf = state.timeframe) {
+            const key = getCacheKey(pair, tf);
+            const candles = state.candles[key];
+            if (!candles || candles.length < 25) return;
+
+            const closes = candles.map(c => c.close);
+            const ema20 = calcEMA(closes, 20);
+            const ema50 = calcEMA(closes, 50);
+            const ema12 = calcEMA(closes, 12);
+            const ema26 = calcEMA(closes, 26);
+            const rsi = calcRSI(closes, 14);
+            const atr = calcATR(candles, 14);
+            const lastIdx = candles.length - 1;
+
+            // Bollinger 20
+            const slice20 = closes.slice(-20);
+            const sma20 = slice20.reduce((a, b) => a + b, 0) / slice20.length;
+
+            // Consensus score across 4 indicators
+            let score = 0;
+            score += ema20[lastIdx] > ema50[lastIdx] ? 1 : -1;
+            score += (ema12[lastIdx] - ema26[lastIdx]) > 0 ? 1 : -1;
+            score += closes[lastIdx] > sma20 ? 1 : -1;
+            if (rsi < 32) score += 1.5;
+            else if (rsi > 68) score -= 1.5;
+            else score += rsi >= 50 ? 0.5 : -0.5;
+
+            const isBuy = score >= 0;
+            // Anchor entry marker at recent swing / breakout candle (5 candles back so arrow & live move are visible)
+            const anchorIdx = Math.max(0, lastIdx - 5);
+            candles.forEach(c => { c.isEntryAnchor = false; });
+            candles[anchorIdx].isEntryAnchor = true;
+
+            const entry = candles[anchorIdx].close;
+            const cfg = PAIRS[pair];
+            const risk = Math.max(atr * 1.45, cfg.pip * 10);
+
+            state.setups[key] = {
+                side: isBuy ? "BUY" : "SELL",
+                entry,
+                sl: isBuy ? entry - risk : entry + risk,
+                tp1: isBuy ? entry + risk * 1.15 : entry - risk * 1.15,
+                tp2: isBuy ? entry + risk * 2.15 : entry - risk * 2.15,
+                tp3: isBuy ? entry + risk * 3.25 : entry - risk * 3.25
+            };
+        }
+
+        // ------------------------------------------
+        // MT5 CANDLESTICK CHART RENDERER
+        // ------------------------------------------
+        function renderChart() {
+            if (!state.authorized) return;
+            const key = getCacheKey();
+            if (!state.candles[key]) {
+                state.candles[key] = generateFallbackCandles(state.pair, state.timeframe);
+                computeStrategyLevels(state.pair, state.timeframe);
+            }
+
+            const candles = state.candles[key];
+            const setup = state.setups[key];
+            const cfg = PAIRS[state.pair];
+            const dec = cfg.decimals;
+            const last = candles[candles.length - 1];
+
+            // Update HUD & Bottom Strip
+            document.getElementById("top-live-price").textContent = last.close.toFixed(dec);
+            document.getElementById("hud-symbol").textContent = `${state.pair} • ${state.timeframe.toUpperCase()}`;
+            document.getElementById("hud-o").textContent = last.open.toFixed(dec);
+            document.getElementById("hud-h").textContent = last.high.toFixed(dec);
+            document.getElementById("hud-l").textContent = last.low.toFixed(dec);
+            document.getElementById("hud-c").textContent = last.close.toFixed(dec);
+
+            if (setup) {
+                const isBuy = setup.side === "BUY";
+                const lblEntry = document.getElementById("lbl-entry");
+                lblEntry.textContent = isBuy ? "▲ BAY KIRISH" : "▼ SOTISH KIRISH";
+                lblEntry.className = `text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider ${isBuy ? "text-mtGreen" : "text-mtRed"}`;
+
+                document.getElementById("val-entry").textContent = setup.entry.toFixed(dec);
+                document.getElementById("val-sl").textContent = setup.sl.toFixed(dec);
+                document.getElementById("val-tp1").textContent = setup.tp1.toFixed(dec);
+                document.getElementById("val-tp2").textContent = setup.tp2.toFixed(dec);
+                document.getElementById("val-tp3").textContent = setup.tp3.toFixed(dec);
+            }
+
+            const canvas = document.getElementById("mt5Chart");
+            const container = document.getElementById("chart-container");
+            const dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+
+            const ctx = canvas.getContext("2d");
+            ctx.scale(dpr, dpr);
+
+            const W = rect.width;
+            const H = rect.height;
+            const padRight = W < 500 ? 74 : 88;
+            const padTop = 36;
+            const padBottom = 22;
+            const chartW = W - padRight;
+            const chartH = H - padTop - padBottom;
+
+            ctx.fillStyle = "#0b0e14";
+            ctx.fillRect(0, 0, W, H);
+
+            const total = candles.length;
+            const count = Math.min(total, Math.max(20, state.visibleCount));
+            const maxOffset = Math.max(0, total - count);
+            state.panOffset = Math.max(0, Math.min(maxOffset, state.panOffset));
+
+            const endIdx = total - state.panOffset;
+            const startIdx = Math.max(0, endIdx - count);
+            const visible = candles.slice(startIdx, endIdx);
+
+            let minP = Infinity, maxP = -Infinity;
+            for (const c of visible) {
+                if (c.low < minP) minP = c.low;
+                if (c.high > maxP) maxP = c.high;
+            }
+            if (setup) {
+                minP = Math.min(minP, setup.sl, setup.tp3, setup.entry);
+                maxP = Math.max(maxP, setup.sl, setup.tp3, setup.entry);
+            }
+
+            const margin = (maxP - minP) * 0.09 || 0.001;
+            minP -= margin;
+            maxP += margin;
+            const priceToY = (p) => padTop + chartH - ((p - minP) / (maxP - minP)) * chartH;
+
+            // Grid
+            ctx.strokeStyle = "#151b28";
+            ctx.lineWidth = 1;
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.fillStyle = "#787b86";
+            ctx.textAlign = "left";
+
+            for (let r = 0; r <= 6; r++) {
+                const y = padTop + (chartH / 6) * r;
+                const val = maxP - ((maxP - minP) / 6) * r;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(chartW, y);
+                ctx.stroke();
+                ctx.fillText(val.toFixed(dec), chartW + 6, y + 3.5);
+            }
+
+            const stepX = chartW / visible.length;
+            const timeStep = Math.max(5, Math.floor(visible.length / 6));
+            for (let i = 0; i < visible.length; i += timeStep) {
+                const x = i * stepX + stepX / 2;
+                ctx.beginPath();
+                ctx.moveTo(x, padTop);
+                ctx.lineTo(x, padTop + chartH);
+                ctx.stroke();
+
+                const d = new Date(visible[i].time);
+                const tStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+                ctx.fillText(tStr, Math.max(4, x - 14), H - 6);
+            }
+
+            ctx.strokeStyle = "#242b3d";
+            ctx.beginPath();
+            ctx.moveTo(chartW, 0);
+            ctx.lineTo(chartW, H);
+            ctx.stroke();
+
+            // Risk/Reward shading
+            if (setup) {
+                const yEntry = priceToY(setup.entry);
+                const ySl = priceToY(setup.sl);
+                const yTp3 = priceToY(setup.tp3);
+
+                ctx.fillStyle = "rgba(0, 200, 83, 0.045)";
+                ctx.fillRect(0, Math.min(yEntry, yTp3), chartW, Math.abs(yTp3 - yEntry));
+
+                ctx.fillStyle = "rgba(255, 59, 48, 0.05)";
+                ctx.fillRect(0, Math.min(yEntry, ySl), chartW, Math.abs(ySl - yEntry));
+            }
+
+            // Candlesticks + Entry Arrow
+            const bodyW = Math.max(3, stepX * 0.65);
+            for (let i = 0; i < visible.length; i++) {
+                const c = visible[i];
+                const x = i * stepX + stepX / 2;
+                const isBull = c.close >= c.open;
+                const color = isBull ? "#00c853" : "#ff3b30";
+
+                const yH = priceToY(c.high);
+                const yL = priceToY(c.low);
+                const yO = priceToY(c.open);
+                const yC = priceToY(c.close);
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(x, yH);
+                ctx.lineTo(x, yL);
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.fillRect(x - bodyW / 2, Math.min(yO, yC), bodyW, Math.max(1.8, Math.abs(yC - yO)));
+
+                if (c.isEntryAnchor && setup) {
+                    const isBuy = setup.side === "BUY";
+                    const badgeColor = isBuy ? "#00c853" : "#ff3b30";
+                    const arrowY = isBuy ? yL + 13 : yH - 13;
+
+                    ctx.save();
+                    ctx.fillStyle = isBuy ? "rgba(0, 200, 83, 0.12)" : "rgba(255, 59, 48, 0.12)";
+                    ctx.fillRect(x - stepX * 0.45, padTop, stepX * 0.9, chartH);
+
+                    ctx.fillStyle = badgeColor;
+                    ctx.beginPath();
+                    if (isBuy) {
+                        ctx.moveTo(x, arrowY - 7);
+                        ctx.lineTo(x - 7, arrowY + 5);
+                        ctx.lineTo(x + 7, arrowY + 5);
+                    } else {
+                        ctx.moveTo(x, arrowY + 7);
+                        ctx.lineTo(x - 7, arrowY - 5);
+                        ctx.lineTo(x + 7, arrowY - 5);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+
+                    const badgeTxt = isBuy ? "▲ BAY KIRISH" : "▼ SOTISH KIRISH";
+                    ctx.font = 'bold 10px "Inter", sans-serif';
+                    const tw = ctx.measureText(badgeTxt).width + 14;
+                    const bx = Math.min(Math.max(4, x - tw / 2), chartW - tw - 4);
+                    const by = isBuy ? Math.min(padTop + chartH - 22, arrowY + 8) : Math.max(padTop + 2, arrowY - 26);
+
+                    ctx.fillStyle = badgeColor;
+                    ctx.beginPath();
+                    ctx.roundRect(bx, by, tw, 18, 5);
+                    ctx.fill();
+
+                    ctx.fillStyle = "#ffffff";
+                    ctx.textAlign = "center";
+                    ctx.fillText(badgeTxt, bx + tw / 2, by + 12.5);
+                    ctx.restore();
+                }
+            }
+
+            // Horizontal Level Lines (KIRISH, SL, TP1, TP2, TP3)
+            if (setup) {
+                const drawLevel = (price, label, color, dashed, darkTxt) => {
+                    const y = priceToY(price);
+                    if (y < padTop - 6 || y > padTop + chartH + 6) return;
+
+                    ctx.save();
+                    if (dashed) ctx.setLineDash([6, 4]);
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1.7;
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(chartW, y);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    const tag = `${label} • ${price.toFixed(dec)}`;
+                    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+                    const pw = ctx.measureText(tag).width + 12;
+                    const py = Math.min(Math.max(padTop + 2, y - 16), padTop + chartH - 18);
+
+                    ctx.fillStyle = "rgba(11, 14, 20, 0.92)";
+                    ctx.beginPath();
+                    ctx.roundRect(8, py, pw, 15, 4);
+                    ctx.fill();
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+
+                    ctx.fillStyle = color;
+                    ctx.textAlign = "left";
+                    ctx.fillText(tag, 14, py + 11);
+
+                    // Right Price Scale Tag
+                    ctx.fillStyle = color;
+                    ctx.fillRect(chartW + 1, y - 8.5, padRight - 2, 17);
+                    ctx.fillStyle = darkTxt ? "#0b0e14" : "#ffffff";
+                    ctx.fillText(price.toFixed(dec), chartW + 5, y + 3.5);
+                    ctx.restore();
+                };
+
+                drawLevel(setup.sl, "SL", "#ff3b30", false, false);
+                drawLevel(setup.entry, "KIRISH", "#2979ff", true, false);
+                drawLevel(setup.tp1, "TP1", "#00e676", false, true);
+                drawLevel(setup.tp2, "TP2", "#00bfa5", false, true);
+                drawLevel(setup.tp3, "TP3", "#ffd700", false, true);
+            }
+
+            // Live Price Dotted Line
+            const curY = priceToY(last.close);
+            const curCol = last.close >= last.open ? "#00c853" : "#ff3b30";
+            ctx.save();
+            ctx.setLineDash([2, 2]);
+            ctx.strokeStyle = curCol;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, curY);
+            ctx.lineTo(chartW, curY);
+            ctx.stroke();
+            ctx.restore();
+
+            ctx.fillStyle = curCol;
+            ctx.fillRect(chartW + 1, curY - 8.5, padRight - 2, 17);
+            ctx.fillStyle = "#ffffff";
+            ctx.font = 'bold 10px "JetBrains Mono", monospace';
+            ctx.textAlign = "left";
+            ctx.fillText(last.close.toFixed(dec), chartW + 5, curY + 3.5);
+
+            // Hover Crosshair
+            if (state.hoverIndex >= 0 && state.hoverIndex < visible.length) {
+                const hx = state.hoverIndex * stepX + stepX / 2;
+                const hc = visible[state.hoverIndex];
+                const hy = priceToY(hc.close);
+
+                ctx.save();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle = "rgba(226, 232, 240, 0.4)";
+                ctx.beginPath();
+                ctx.moveTo(hx, padTop);
+                ctx.lineTo(hx, padTop + chartH);
+                ctx.moveTo(0, hy);
+                ctx.lineTo(chartW, hy);
+                ctx.stroke();
+                ctx.restore();
+
+                document.getElementById("hud-o").textContent = hc.open.toFixed(dec);
+                document.getElementById("hud-h").textContent = hc.high.toFixed(dec);
+                document.getElementById("hud-l").textContent = hc.low.toFixed(dec);
+                document.getElementById("hud-c").textContent = hc.close.toFixed(dec);
+            }
+        }
+
+        // ------------------------------------------
+        // INTERACTIONS, SWITCHING & COPY HELPERS
+        // ------------------------------------------
+        window.switchPair = async function (pair) {
+            state.pair = pair;
+            state.panOffset = 0;
+            document.querySelectorAll(".pair-btn").forEach(btn => {
+                btn.className = btn.dataset.pair === pair
+                    ? "pair-btn px-2 py-1 rounded-md text-xs font-bold bg-mtCard text-white border border-mtGold/40 transition"
+                    : "pair-btn px-2 py-1 rounded-md text-xs font-semibold text-mtMuted hover:text-white transition";
+            });
+            renderChart();
+            await fetchTwelveDataCandles(pair, state.timeframe);
+        };
+
+        window.switchTimeframe = async function (tf) {
+            state.timeframe = tf;
+            state.panOffset = 0;
+            document.querySelectorAll(".tf-btn").forEach(btn => {
+                btn.className = btn.dataset.tf === tf
+                    ? "tf-btn px-2 py-1 rounded text-[11px] font-mono font-bold bg-mtBlue text-white transition"
+                    : "tf-btn px-2 py-1 rounded text-[11px] font-mono font-semibold text-mtMuted hover:text-white transition";
+            });
+            renderChart();
+            await fetchTwelveDataCandles(state.pair, tf);
+        };
+
+        window.zoomChart = function (factor) {
+            state.visibleCount = Math.round(Math.min(115, Math.max(20, state.visibleCount / factor)));
+            renderChart();
+        };
+
+        window.resetView = function () {
+            state.visibleCount = 55;
+            state.panOffset = 0;
+            renderChart();
+        };
+
+        function copyText(text) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+        }
+
+        window.copyPrice = function (elId, label) {
+            const val = document.getElementById(elId)?.textContent;
+            if (!val || val === "-") return;
+            copyText(val);
+            showToast(`${label}: ${val} — Nusxalandi!`, "info");
+        };
+
+        function showToast(msg, type = "info") {
+            const box = document.getElementById("toast-box");
+            const el = document.createElement("div");
+            const border = type === "buy" ? "border-mtGreen" : type === "sell" ? "border-mtRed" : "border-mtBlue";
+            el.className = `bg-mtPanel/95 backdrop-blur-md border-l-4 ${border} border border-mtBorder text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-2xl transition-opacity duration-300`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = "0";
+                setTimeout(() => el.remove(), 300);
+            }, 2800);
+        }
+
+        function bindChartGestures() {
+            const canvas = document.getElementById("mt5Chart");
+
+            canvas.addEventListener("wheel", (e) => {
+                e.preventDefault();
+                window.zoomChart(e.deltaY < 0 ? 1.15 : 0.87);
+            }, { passive: false });
+
+            canvas.addEventListener("mousedown", (e) => {
+                state.isDragging = true;
+                state.dragStartX = e.clientX;
+                state.dragStartOffset = state.panOffset;
+            });
+
+            window.addEventListener("mousemove", (e) => {
+                if (!state.authorized) return;
+                const rect = canvas.getBoundingClientRect();
+                const chartW = rect.width - (rect.width < 500 ? 74 : 88);
+                if (state.isDragging) {
+                    const dx = e.clientX - state.dragStartX;
+                    const pxPerCandle = chartW / state.visibleCount;
+                    state.panOffset = Math.round(state.dragStartOffset + dx / pxPerCandle);
+                    renderChart();
+                    return;
+                }
+                const x = e.clientX - rect.left;
+                if (x >= 0 && x <= chartW && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    state.hoverIndex = Math.floor((x / chartW) * state.visibleCount);
+                } else {
+                    state.hoverIndex = -1;
+                }
+                renderChart();
+            });
+
+            window.addEventListener("mouseup", () => {
+                state.isDragging = false;
+            });
+
+            canvas.addEventListener("touchstart", (e) => {
+                if (e.touches.length === 1) {
+                    state.isDragging = true;
+                    state.dragStartX = e.touches[0].clientX;
+                    state.dragStartOffset = state.panOffset;
+                } else if (e.touches.length === 2) {
+                    state.isDragging = false;
+                    state.pinchStartDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    state.pinchStartCount = state.visibleCount;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener("touchmove", (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const chartW = rect.width - (rect.width < 500 ? 74 : 88);
+                if (e.touches.length === 1 && state.isDragging) {
+                    const dx = e.touches[0].clientX - state.dragStartX;
+                    const pxPerCandle = chartW / state.visibleCount;
+                    state.panOffset = Math.round(state.dragStartOffset + dx / pxPerCandle);
+                    renderChart();
+                } else if (e.touches.length === 2 && state.pinchStartDist > 0) {
+                    const dist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const scale = dist / state.pinchStartDist;
+                    state.visibleCount = Math.round(Math.min(115, Math.max(20, state.pinchStartCount / scale)));
+                    renderChart();
+                }
+            }, { passive: true });
+
+            canvas.addEventListener("touchend", () => {
+                state.isDragging = false;
+                state.pinchStartDist = 0;
+            });
+        }
+
+        async function startTradingEngine() {
+            renderChart();
+            await fetchTwelveDataCandles(state.pair, state.timeframe);
+
+            if (state.liveTimer) clearInterval(state.liveTimer);
+            let tick = 0;
+            state.liveTimer = setInterval(async () => {
+                if (!state.authorized) return;
+                tick++;
+                if (tick % 4 === 0) {
+                    await fetchTwelveDataCandles(state.pair, state.timeframe);
+                } else {
+                    await fetchTwelveDataSpotPrice();
+                }
+            }, 6000);
+        }
+
+        window.addEventListener("load", () => {
+            bindChartGestures();
+            window.addEventListener("resize", renderChart);
+            checkInitialAccess();
+        });
+    </script>
+</body>
+</html>
